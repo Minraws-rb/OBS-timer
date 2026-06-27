@@ -35,16 +35,18 @@ hotkey_ids = {}
 def send_js(source_name, command):
     """Send a JavaScript command to a Browser Source by name."""
     source = obs.obs_get_source_by_name(source_name)
-    if source:
-        obs.obs_source_show_preloaded_frame(source)   # make sure it's active
-        obs.obs_browser_source_execute_script(
-            source,
-            f"window.timerCommand('{command}');"
-        )
-        obs.obs_source_release(source)
-    else:
+    if source is None:
         print(f"[Race Timer] ⚠️  Could not find source: '{source_name}'")
         print(f"[Race Timer]    Make sure the Browser Source is named exactly: '{source_name}'")
+        return
+
+    # obs_browser_source_execute_script is the correct API
+    # It takes the source directly (no extra activation call needed)
+    obs.obs_browser_source_execute_script(
+        source,
+        f"window.timerCommand('{command}');"
+    )
+    obs.obs_source_release(source)
 
 
 # ── Hotkey callback factories ──────────────────────────────────────────────────
