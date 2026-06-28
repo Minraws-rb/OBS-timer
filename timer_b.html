@@ -2,10 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Timer A</title>
+  <title>Timer B</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-
     body {
       background: transparent;
       display: flex;
@@ -15,25 +14,22 @@
       height: 100vh;
       font-family: 'Courier New', Courier, monospace;
     }
-
     .bot-label {
       font-size: 28px;
       font-weight: bold;
-      color: #ff9900;
-      text-shadow: 0 0 12px #ff9900, 0 0 24px #ff9900;
+      color: #ff9500;
+      text-shadow: 0 0 12px #ff9500, 0 0 24px #ff6600;
       letter-spacing: 4px;
       text-transform: uppercase;
       margin-bottom: 6px;
     }
-
     #timer {
       font-size: 72px;
       font-weight: bold;
       color: #ffffff;
-      text-shadow: 0 0 10px #ffffff, 0 0 30px #00cfff;
+      text-shadow: 0 0 10px #ffffff, 0 0 30px #ff9500;
       letter-spacing: 2px;
     }
-
     #status {
       margin-top: 10px;
       font-size: 22px;
@@ -42,112 +38,96 @@
       letter-spacing: 3px;
       text-transform: uppercase;
       text-shadow: 0 0 8px #00ff88;
-      transition: color 0.3s;
     }
-
-    #status.finished {
-      color: #ffdd00;
-      text-shadow: 0 0 12px #ffaa00;
-      animation: pulse 0.8s ease-in-out infinite alternate;
-    }
-
-    #status.winner {
-      color: #ff4488;
-      text-shadow: 0 0 18px #ff0066;
-      animation: pulse 0.5s ease-in-out infinite alternate;
-    }
-
-    @keyframes pulse {
-      from { opacity: 0.7; }
-      to   { opacity: 1.0; }
-    }
+    #status.finished { color: #ffdd00; text-shadow: 0 0 12px #ffaa00; animation: pulse 0.8s ease-in-out infinite alternate; }
+    #status.winner   { color: #ff4488; text-shadow: 0 0 18px #ff0066; animation: pulse 0.5s ease-in-out infinite alternate; }
+    #dot { width: 10px; height: 10px; border-radius: 50%; background: #ff4444; margin-top: 8px; }
+    #dot.connected { background: #44ff88; }
+    @keyframes pulse { from { opacity: 0.7; } to { opacity: 1.0; } }
   </style>
 </head>
 <body>
-
-  <div class="bot-label">🤖 Megatron</div>
+  <div class="bot-label">Bot B</div>
   <div id="timer">00:00.00</div>
   <div id="status">READY</div>
+  <div id="dot" title="WebSocket connection"></div>
 
   <script>
-    let startTime = null;
-    let elapsed = 0;
-    let running = false;
-    let animFrame = null;
+    const BOT = "b";  // This is Timer B
+    const WS_URL = "ws://127.0.0.1:5678";
+
+    // ── Timer logic ──────────────────────────────────────────────────────
+    let startTime = null, elapsed = 0, running = false, animFrame = null;
 
     function pad2(n) { return String(Math.floor(n)).padStart(2, '0'); }
-
     function formatTime(ms) {
-      const totalSec = ms / 1000;
-      const mins = Math.floor(totalSec / 60);
-      const secs = Math.floor(totalSec % 60);
-      const centis = Math.floor((ms % 1000) / 10);
-      return `${pad2(mins)}:${pad2(secs)}.${pad2(centis)}`;
+      return pad2(ms/60000) + ':' + pad2((ms%60000)/1000) + '.' + pad2((ms%1000)/10);
     }
-
-    function update() {
+    function tick() {
       if (!running) return;
       elapsed = Date.now() - startTime;
       document.getElementById('timer').textContent = formatTime(elapsed);
-      animFrame = requestAnimationFrame(update);
+      animFrame = requestAnimationFrame(tick);
     }
-
-    // ── Commands sent from OBS Python script via WebSocket / URL params ──
-    // We use localStorage events so timer_a.html reacts to commands
-    // The Python script will update a small local file; we poll it.
-    // SIMPLER: We listen to window messages from parent (OBS browser source supports this)
-
-    window.addEventListener('message', function(e) {
-      const cmd = e.data;
-      handleCommand(cmd);
-    });
-
-    // Also support URL hash commands for manual testing:
-    // timer_a.html#start  timer_a.html#stop  timer_a.html#reset
-    function checkHash() {
-      const h = location.hash.replace('#', '').toLowerCase();
-      if (h) { handleCommand(h); location.hash = ''; }
-    }
-    setInterval(checkHash, 200);
 
     function handleCommand(cmd) {
-      const timerEl = document.getElementById('timer');
+      const timerEl  = document.getElementById('timer');
       const statusEl = document.getElementById('status');
 
-      if (cmd === 'start') {
-        if (!running) {
-          startTime = Date.now() - elapsed;
-          running = true;
-          statusEl.textContent = 'RUNNING';
-          statusEl.className = '';
-          update();
-        }
-      } else if (cmd === 'stop') {
-        if (running) {
-          running = false;
-          cancelAnimationFrame(animFrame);
-          statusEl.textContent = 'FINISHED';
-          statusEl.className = 'finished';
-        }
-      } else if (cmd === 'winner') {
-        if (running) {
-          running = false;
-          cancelAnimationFrame(animFrame);
-        }
-        statusEl.textContent = '🏆 WINNER!';
-        statusEl.className = 'winner';
-      } else if (cmd === 'reset') {
-        running = false;
-        elapsed = 0;
-        cancelAnimationFrame(animFrame);
-        timerEl.textContent = '00:00.00';
-        statusEl.textContent = 'READY';
+      if (cmd === 'start_' + BOT && !running) {
+        startTime = Date.now() - elapsed;
+        running = true;
+        statusEl.textContent = 'RUNNING';
         statusEl.className = '';
+        tick();
+      } else if (cmd === 'stop_' + BOT && running) {
+        running = false;
+        cancelAnimationFrame(animFrame);
+        statusEl.textContent = 'FINISHED';
+        statusEl.className = 'finished';
+      } else if (cmd === 'winner_' + BOT) {
+        if (running) { running = false; cancelAnimationFrame(animFrame); }
+        statusEl.textContent = 'WINNER!';
+        statusEl.className = 'winner';
+      } else if (cmd === 'reset_' + BOT) {
+        running = false; elapsed = 0;
+        cancelAnimationFrame(animFrame);
+        timerEl.textContent  = '00:00.00';
+        statusEl.textContent = 'READY';
+        statusEl.className   = '';
       }
     }
 
-    // Expose globally so OBS browser source Execute JS can call it
-    window.timerCommand = handleCommand;
+    // ── WebSocket connection ─────────────────────────────────────────────
+    const dot = document.getElementById('dot');
+
+    function connect() {
+      const ws = new WebSocket(WS_URL);
+
+      ws.onopen = () => {
+        dot.className = 'connected';
+        console.log('Connected to Race Timer server');
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.cmd) handleCommand(data.cmd);
+        } catch(e) {}
+      };
+
+      ws.onclose = () => {
+        dot.className = '';
+        // Auto-reconnect after 2 seconds
+        setTimeout(connect, 2000);
+      };
+
+      ws.onerror = () => {
+        ws.close();
+      };
+    }
+
+    connect();
   </script>
 </body>
 </html>
